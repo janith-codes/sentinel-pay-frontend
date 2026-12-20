@@ -58,9 +58,10 @@ export function VolumeChart({ daily }: { daily: DailyVolume[] }) {
         .map((entry) => ({
           day: entry.day,
           label: formatDayLabel(entry.day),
-          // Recharts needs a number to lay out a bar. The precise decimal
-          // string is carried alongside and is what the tooltip prints, so
-          // nothing the user reads has been through a float.
+          // Recharts needs a number to lay out a bar. The API sends money as
+          // JSON numbers (see `PaymentDetail.amount` in types/api.ts), so there
+          // is no more exact form to carry alongside: `exact` is the same value
+          // the bar is drawn from, and it is what the tooltips format.
           value: Number(entry.completedAmount),
           exact: entry.completedAmount,
           completedCount: entry.completedCount,
