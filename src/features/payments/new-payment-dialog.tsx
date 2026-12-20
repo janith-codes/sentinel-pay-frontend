@@ -27,7 +27,7 @@ import {
   paymentSchema,
   type PaymentValues,
 } from "@/features/payments/payment-schema";
-import { newIdempotencyKey } from "@/lib/utils";
+import { formatAmount, newIdempotencyKey } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import type { Account } from "@/types/api";
 
@@ -247,7 +247,7 @@ export function NewPaymentDialog({
               </p>
             ) : account ? (
               <p className="text-xs text-muted-foreground">
-                {account.accountNumber} · balance {account.balance}
+                {account.accountNumber} · balance {formatAmount(account.balance)}
               </p>
             ) : null}
           </div>

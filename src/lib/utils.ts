@@ -12,21 +12,26 @@ export { cn } from "cn";
 // ---------------------------------------------------------------------------
 
 /**
- * Formats a decimal string from the API.
+ * Formats a money value from the API.
  *
- * The value stays a string all the way from Postgres to this function. Parsing
- * a ledger amount into a JavaScript number loses precision above 2^53 and
- * introduces binary rounding on ordinary decimals, so `Number` appears here
- * only at the final formatting step and never in arithmetic.
+ * Takes a number or a string. The backend sends JSON numbers for its
+ * `BigDecimal` fields — it registers no custom serialiser, so the decimal has
+ * already been through a double before it arrives and no amount of care here
+ * restores precision the response did not carry. Request payloads and form
+ * state are strings, so both are accepted rather than making every call site
+ * remember which direction it is going.
+ *
+ * `Number` is used once, for display. This must not become the place ledger
+ * arithmetic happens.
  */
 export function formatAmount(
-  amount: string | null | undefined,
+  amount: number | string | null | undefined,
   currency?: string | null,
 ): string {
   if (amount === null || amount === undefined || amount === "") return "—";
 
   const value = Number(amount);
-  if (!Number.isFinite(value)) return amount;
+  if (!Number.isFinite(value)) return String(amount);
 
   const formatted = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 2,
@@ -38,12 +43,12 @@ export function formatAmount(
 
 /** Compact form for metric tiles, e.g. `1.2M`. */
 export function formatCompactAmount(
-  amount: string | null | undefined,
+  amount: number | string | null | undefined,
   currency?: string | null,
 ): string {
   if (amount === null || amount === undefined || amount === "") return "—";
   const value = Number(amount);
-  if (!Number.isFinite(value)) return amount;
+  if (!Number.isFinite(value)) return String(amount);
 
   const formatted = new Intl.NumberFormat("en-US", {
     notation: "compact",

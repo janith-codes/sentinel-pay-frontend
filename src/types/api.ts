@@ -6,11 +6,13 @@
  * in this file is invented: a field that does not exist in the backend DTO
  * does not exist here either.
  *
- * `BigDecimal` and `Instant` both serialise to JSON strings by default in this
- * backend's Jackson configuration, so they are typed as `string` rather than
- * `number`/`Date`. Amounts in particular must stay strings end to end — a
- * ledger value put through an IEEE-754 double is a ledger value you can no
- * longer trust.
+ * `Instant` serialises to an ISO-8601 string, so timestamps are `string`.
+ * `BigDecimal` does **not**: this backend registers no custom serialiser, so
+ * Jackson writes it as a JSON number and the OpenAPI schema says so too
+ * (verified against /v3/api-docs and the backend's own integration tests,
+ * which read these fields with `decimalValue()`). Money is therefore typed
+ * `number` here - not because that is desirable for a ledger, but because it
+ * is what arrives. Fixing it properly is a backend change.
  */
 
 // ---------------------------------------------------------------------------
@@ -124,8 +126,13 @@ export interface PagedResponse<T> {
 export interface PaymentDetail {
   paymentId: string;
   accountId: string;
-  /** Decimal string. */
-  amount: string;
+  /**
+   * A JSON number. Spring serialises BigDecimal with no custom serialiser, so
+   * the decimal has already been through a double by the time it arrives - the
+   * frontend cannot restore precision the backend did not send. Formatting
+   * reads it once and never does arithmetic on it.
+   */
+  amount: number;
   /** ISO 4217. */
   currency: string;
   status: TransactionStatus;
@@ -150,7 +157,12 @@ export interface PaymentResult {
 
 export interface CreatePaymentBody {
   accountId: string;
-  /** Decimal string; backend validates > 0 with at most 4 decimal places. */
+  /**
+   * Sent as a string even though the schema says number: Jackson coerces it
+   * into BigDecimal, and keeping the digits the user typed out of a JavaScript
+   * float is the one place the frontend can still protect the value.
+   * Backend validates > 0 with at most 4 decimal places.
+   */
   amount: string;
   currency: string;
 }
@@ -177,8 +189,8 @@ export interface PaymentHistoryQuery {
 export interface Account {
   accountId: string;
   accountNumber: string;
-  /** Decimal string. Only a payment changes this. */
-  balance: string;
+  /** A JSON number; see PaymentDetail.amount. Only a payment changes this. */
+  balance: number;
   status: AccountStatus;
   createdAt: string;
   updatedAt: string;
@@ -208,7 +220,7 @@ export interface AccountListQuery {
 export interface CurrencyAmount {
   currency: string;
   count: number;
-  amount: string;
+  amount: number;
 }
 
 export interface DashboardWindow {
@@ -234,7 +246,7 @@ export interface PaymentMetrics {
 export interface AccountMetrics {
   totalAccounts: number;
   countsByStatus: Partial<Record<AccountStatus, number>>;
-  totalBalance: string;
+  totalBalance: number;
   /** The backend's own caveat about why this is a single figure. */
   totalBalanceNote: string;
 }
@@ -245,7 +257,7 @@ export interface DailyVolume {
   currency: string;
   paymentCount: number;
   completedCount: number;
-  completedAmount: string;
+  completedAmount: number;
 }
 
 export interface DashboardOverview {
