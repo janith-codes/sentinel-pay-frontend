@@ -311,7 +311,8 @@ export interface RedriveResult {
 // ---------------------------------------------------------------------------
 
 /**
- * The backend answers every failure with `application/problem+json`.
+ * The backend answers a failure with `application/problem+json`, with one
+ * exception: a payment that was processed and then refused.
  *
  * `type` is a backend-local path such as `/errors/invalid-credentials`, never
  * an absolute URI. `errors` is present only on a 400 from bean validation, and
@@ -320,9 +321,20 @@ export interface RedriveResult {
 export interface ProblemDetail {
   type?: string;
   title?: string;
-  status?: number;
+  /** The HTTP status — except on a payment outcome, see `message`. */
+  status?: number | string;
   detail?: string;
   instance?: string;
   timestamp?: string;
   errors?: Record<string, string>;
+  /**
+   * Not RFC 7807. A payment the fraud rules refuse (or whose processing
+   * fails) is a stored outcome, not a malformed request, so it answers 422
+   * with the payment result — `{ transactionId, status, message }`, as plain
+   * `application/json` — rather than a problem document. The reason is here,
+   * and `status` on that body is the transaction status ("REJECTED"), a string.
+   */
+  message?: string;
+  /** Only on that payment outcome: the stored transaction. */
+  transactionId?: string;
 }

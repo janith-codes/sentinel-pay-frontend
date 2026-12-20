@@ -1,8 +1,12 @@
 /**
  * RFC 7807 handling.
  *
- * The backend answers every failure with `application/problem+json`, from both
- * `@RestControllerAdvice` and the filter chain, so one reader covers the lot.
+ * The backend answers a failure with `application/problem+json`, from both
+ * `@RestControllerAdvice` and the filter chain, so one reader covers almost all
+ * of them. The exception is a payment that was processed and refused (a fraud
+ * rejection, a processing failure): that is a stored outcome, answered 422 with
+ * the payment result `{ transactionId, status, message }` as plain JSON. Its
+ * reason is in `message`, which `toApiError` reads after `detail`.
  * This module is shared by server and client code and must stay free of
  * server-only imports.
  */
@@ -118,11 +122,20 @@ function parseRetryAfter(response: Response): number | null {
   return Number.isFinite(seconds) ? seconds : null;
 }
 
-/** Turns a failed `Response` into an `ApiError`. */
+/**
+ * Turns a failed `Response` into an `ApiError`.
+ *
+ * The text shown is the most specific one the body offers: `detail`, then the
+ * `message` of a payment outcome, then `title`, then the per-status fallback.
+ * Without the `message` step a fraud-rejected payment — whose body has neither
+ * `detail` nor `title` — would show "The request could not be completed.",
+ * hiding the one sentence that tells the user what to change.
+ */
 export async function toApiError(response: Response): Promise<ApiError> {
   const problem = await readProblem(response);
   const message =
     problem?.detail?.trim() ||
+    problem?.message?.trim() ||
     problem?.title?.trim() ||
     fallbackMessageFor(response.status);
 
