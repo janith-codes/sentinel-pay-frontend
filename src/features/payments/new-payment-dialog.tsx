@@ -18,6 +18,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  keyForSubmission,
+  requestSignature,
+} from "@/features/payments/idempotency";
 import { useCreatePayment } from "@/features/payments/use-payments";
 import {
   paymentSchema,
@@ -36,8 +40,14 @@ import type { Account } from "@/types/api";
  * A key is generated when the dialog opens and reused for every retry of that
  * submission, which is what makes the retry button safe: the backend stores the
  * result against the key in Redis and returns the original outcome rather than
- * taking the money again. The key is regenerated only when the dialog is
- * reopened, because that is a genuinely new payment.
+ * taking the money again.
+ *
+ * The key belongs to the request, not to the dialog. The backend also records a
+ * fraud rejection against its key, and refuses a *different* request that
+ * arrives under a key it has already seen. So when the user corrects the amount
+ * after a rejection without closing the dialog, that is a new payment and gets
+ * a new key — see `features/payments/idempotency.ts`. Reopening the dialog
+ * always starts a new payment too.
  *
  * Leaving the header off would be worse than useless here — the backend
  * generates its own key when it is absent, so every retry would look like a
@@ -62,6 +72,13 @@ export function NewPaymentDialog({
    * produced during server rendering for the client to disagree with.
    */
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
+
+  /**
+   * The request the current key has been sent with, or `null` before it has
+   * been sent. It decides whether the next submission is a retry (same key) or
+   * a corrected payment (new key).
+   */
+  const [sentWith, setSentWith] = useState<string | null>(null);
 
   const {
     register,
@@ -93,6 +110,7 @@ export function NewPaymentDialog({
     if (!open) return;
 
     setIdempotencyKey(newIdempotencyKey());
+    setSentWith(null);
     createPayment.reset();
     reset({
       accountId: account?.accountId ?? "",
@@ -109,11 +127,18 @@ export function NewPaymentDialog({
   }, [account?.accountId, setValue]);
 
   async function onSubmit(values: PaymentValues) {
-    // The effect above sets this when the dialog opens, so it is only ever
-    // null if a submission somehow beat the effect. Minting one here keeps the
-    // request idempotent either way.
-    const key = idempotencyKey ?? newIdempotencyKey();
-    if (!idempotencyKey) setIdempotencyKey(key);
+    // Opening the dialog sets the key, so it is only ever null if a submission
+    // somehow beat that. The same request keeps its key (a retry must be
+    // recognised as one); a changed request is a new payment and gets its own.
+    const request = requestSignature(values);
+    const key = keyForSubmission({
+      current: idempotencyKey,
+      sentWith,
+      next: request,
+      mint: newIdempotencyKey,
+    });
+    if (key !== idempotencyKey) setIdempotencyKey(key);
+    setSentWith(request);
 
     try {
       const result = await createPayment.mutateAsync({
