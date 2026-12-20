@@ -19,6 +19,7 @@
 
 - [What this is](#what-this-is)
 - [Highlights](#highlights)
+- [Screenshots](#screenshots)
 - [Architecture](#architecture)
 - [Tech stack](#tech-stack)
 - [Quick start](#quick-start)
@@ -32,7 +33,7 @@
 
 ## What this is
 
-The browser-facing half of [SentinelPay](https://github.com/janith-codes/sentinel-pay-backend), a Java 21 / Spring Boot payment gateway with AI-assisted fraud detection. The backend lives in its own repository; this one holds the console alone.
+The browser-facing half of [SentinelPay](https://github.com/janith-codes/sentinel-pay-backend), a Java 21 / Spring Boot payment gateway with fraud screening. The backend lives in its own repository; this one holds the console alone.
 
 It is a role-aware operator tool rather than a demo: an **account holder** sees their own account and ledger, while an **administrator** additionally gets platform-wide aggregation, account provisioning and the transactional-outbox recovery screen.
 
@@ -48,6 +49,23 @@ Every figure on screen is read from the API. Where the backend genuinely cannot 
 | ♿ **Accessible by construction** | Real `<table>` semantics, status never carried by colour alone, `inert` behind the mobile drawer, focus returned on dismiss. |
 | 📊 **Validated chart palette** | Colours checked by script for CVD separation and contrast in both themes — not chosen by eye. |
 | 🔗 **Shareable deep links** | Payment detail and filtered ledger views are real URLs that survive a refresh and paste into a ticket. |
+| 🧪 **Verified in a real browser** | 74 unit tests, plus a Playwright suite that drives Chrome through both roles against the live backend and checks every outcome against the database. See [Testing](#testing). |
+
+## Screenshots
+
+Captured by that browser suite against the real stack (test data only).
+
+| Administrator dashboard | Operations: outbox health |
+| --- | --- |
+| ![Administrator dashboard](docs/screenshots/03-admin-dashboard.png) | ![Operations](docs/screenshots/07-admin-operations.png) |
+
+| New payment | Rejected for fraud risk |
+| --- | --- |
+| ![New payment dialog](docs/screenshots/12-new-payment-dialog.png) | ![Rejected payment](docs/screenshots/13b-payment-rejected.png) |
+
+| Payment detail | Phone-sized layout |
+| --- | --- |
+| ![Payment detail](docs/screenshots/05-admin-payment-detail.png) | ![Dashboard on a phone](docs/screenshots/19-mobile-dashboard.png) |
 
 ## Architecture
 
@@ -85,7 +103,7 @@ Two independent reasons, either sufficient on its own.
 
 **1. The backend has no CORS configuration.** `SecurityConfig` disables CSRF and goes stateless, but never calls `.cors(...)`, and no `CorsConfigurationSource` bean exists anywhere in the API. A browser on `localhost:3000` therefore cannot call `localhost:8080` at all. The choice was to modify a backend module or to make this server the browser's only origin.
 
-**2. It is what keeps the credentials out of reach.** The backend issues a 15-minute JWT and a 30-day refresh token. Neither is returned to client JavaScript — `POST /bff/auth/login` answers with `{ username, roles }` and nothing else. A 30-day refresh token in `localStorage` would turn any XSS anywhere in the app into a 30-day account compromise.
+**2. It is what keeps the credentials out of reach.** The backend issues a short-lived JWT and a long-lived refresh token. Neither is returned to client JavaScript — `POST /bff/auth/login` answers with `{ username, roles }` and nothing else. A 30-day refresh token in `localStorage` would turn any XSS anywhere in the app into a 30-day account compromise.
 
 **The costs, stated plainly:**
 
@@ -158,13 +176,20 @@ The console is served at <http://localhost:3000>.
 
 ### 3 · Create a user to sign in as
 
-The API's `V2__Create_users_and_roles.sql` deliberately ships no credentials, so a fresh database has nobody to sign in as. Insert an identity with a BCrypt password hash:
+The API ships no credentials, so a fresh database has nobody to sign in as.
+
+An **administrator** needs no SQL: start the API once with `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` set, as described under *Create the first administrator* in the backend README. An administrator needs no linked account.
+
+An **account holder** has no registration endpoint, so insert an identity with a BCrypt password hash:
 
 ```bash
 docker exec -it sentinel-pay-db psql -U sentinel -d sentinelpay
 ```
 
-An **administrator** needs no linked account. An **account holder** needs one, and `users.account_id` is the link.
+`users.account_id` links the identity to its account.
+
+> [!NOTE]
+> If something else already uses port 3000 (the dev server and `pnpm start` both default to it), serve the console elsewhere with `pnpm start -p 3100`. Nothing in the console hard-codes its own port.
 
 ### Scripts
 
@@ -174,6 +199,42 @@ An **administrator** needs no linked account. An **account holder** needs one, a
 | `pnpm build` | Production build (type-checks as part of the build) |
 | `pnpm start` | Serve the production build |
 | `pnpm lint` | ESLint |
+| `pnpm typecheck` | `tsc --noEmit`, without waiting for a full build |
+| `pnpm test` | Unit tests (Vitest, single run) |
+| `pnpm test:watch` | Unit tests in watch mode |
+
+### Testing
+
+**Unit tests** (Vitest, 74 tests) cover the logic that decides something rather than how it is
+rendered:
+
+- the cross-site check in `src/lib/api/origin.ts`, one of the two CSRF defences;
+- the money formatters, which cope with the JSON numbers the API sends and the strings forms produce;
+- `src/features/payments/idempotency.ts`, which decides when a retry may reuse an idempotency key and
+  when a changed request needs a new one;
+- `src/lib/api/problem.ts`, which turns the API's error bodies into messages - including the one
+  failure that is not RFC 7807, a payment rejected for fraud risk;
+- `src/lib/api/session-loss.ts`, which keeps a deliberate sign-out from being treated as an expired session;
+- the security headers declared in `next.config.ts`, and which navigation entries each role sees.
+
+**End-to-end suites** live in the backend repository (`scripts/e2e`) because they need the whole
+stack. The two that concern this repository:
+
+| Suite | What it checks |
+| --- | --- |
+| `bff-e2e.mjs` | Over HTTP, no browser: the route guard, httpOnly cookies, cross-site refusal, transparent single-flight token refresh, sign-out revoking the session upstream, security headers |
+| `ui-e2e.mjs` | In Chrome, as each role: every page, the payment dialog end to end (validation, insufficient funds, fraud rejection, double click, corrected resubmission), the operations screen, deep links, an open-redirect attempt, a phone-sized viewport |
+
+Run against a production build, with the console's address passed in when it is not on port 3000:
+
+```bash
+pnpm build && pnpm start -p 3100
+E2E_CONSOLE_BASE_URL=http://127.0.0.1:3100 node ../sentinel-pay-backend/scripts/e2e/ui-e2e.mjs
+```
+
+The suites sign in with test identities from a git-ignored `.env.e2e` in the backend repository; see
+`scripts/e2e/README.md` there. The results, and what they changed in this console, are in the
+backend repository's `docs/e2e-verification.md`.
 
 ## Configuration
 
@@ -294,7 +355,9 @@ Every item here was read from the controllers, not assumed.
 
 - **Refresh single-flighting is per process.** Behind more than one Next.js instance without sticky sessions, two instances could still race on the same refresh token. A shared lock — the Redis the backend already runs — would be the fix.
 - **Light theme only.** The dark palette is defined and validated, but no theme toggle is wired up yet.
-- **No automated test suite yet.** Verification so far has been type-checking, linting, production builds and manual testing against a live backend across both roles.
+- **Component rendering is not unit-tested.** The logic that decides something is (see [Testing](#testing)); how components look is covered by the browser suite and its screenshots, not by component tests.
+- **One login bucket for every console user.** The API's login rate limit (10 a minute) is keyed by the caller's address, and the console's server does not forward that address, so all console users count as one client. Fixing it takes both halves: the console forwards `X-Forwarded-For`, and the API lists the console under `sentinelpay.rate-limit.trusted-proxies`.
+- **No HSTS header and no script-restricting Content-Security-Policy.** The security headers cover framing, content sniffing, referrers and `form-action`/`base-uri`; a `script-src` policy needs nonces for Next.js's inline scripts and has not been added.
 
 ---
 
