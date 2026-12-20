@@ -9,9 +9,10 @@
  * the login page, before either renders.
  *
  * It tests for the *refresh* cookie, not the access cookie. The access cookie
- * expires every 15 minutes and its absence is routine and recoverable — the
- * proxy refreshes transparently. Gating on it would bounce a perfectly valid
- * session to the login screen a quarter of an hour after signing in.
+ * expires with its token — minutes, not hours — and its absence is routine and
+ * recoverable, because the proxy refreshes transparently. Gating on it would
+ * bounce a perfectly valid session to the login screen minutes after signing
+ * in.
  *
  * This is a redirect, not an authorisation check. It reads a cookie and does
  * not verify a signature; a forged cookie gets you a dashboard shell whose

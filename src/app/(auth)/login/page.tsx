@@ -19,7 +19,7 @@ const ASSURANCES = [
   {
     Icon: ShieldCheck,
     title: "Short-lived credentials",
-    body: "Access tokens last 15 minutes and are checked against a revocation store on every request.",
+    body: "Access tokens are short-lived and checked against a revocation store on every request.",
   },
   {
     Icon: Zap,
@@ -76,7 +76,7 @@ export default function LoginPage() {
         </div>
 
         <p className="relative text-xs text-navy-300/70">
-          SentinelPay — AI-driven fraud detection and payment gateway.
+          SentinelPay — fraud-screened payment gateway.
         </p>
       </section>
 

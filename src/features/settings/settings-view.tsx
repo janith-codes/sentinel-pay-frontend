@@ -25,7 +25,7 @@ const AUTH_CAPABILITIES: Capability[] = [
   {
     name: "Password sign-in",
     supported: true,
-    detail: "POST /api/v1/auth/login — returns a 15-minute access token.",
+    detail: "POST /api/v1/auth/login — returns a short-lived access token and a rotating refresh token.",
   },
   {
     name: "Silent token refresh",

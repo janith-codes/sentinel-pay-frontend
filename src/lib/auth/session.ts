@@ -4,8 +4,10 @@
  * ---------------------------------------------------------------------------
  * Why cookies and not localStorage
  * ---------------------------------------------------------------------------
- * The backend issues a 15-minute JWT access token and a 30-day opaque refresh
- * token. Neither is ever handed to client JavaScript. Both live in httpOnly
+ * The backend issues a short-lived JWT access token and a long-lived opaque
+ * refresh token; both lifetimes are backend configuration and are read from the
+ * login response rather than assumed here. Neither is ever handed to client
+ * JavaScript. Both live in httpOnly
  * cookies written by this Next.js server, and requests from the browser go to
  * this server, which attaches the access token and forwards them upstream.
  *
@@ -76,7 +78,7 @@ const BASE_COOKIE = {
  * Cookie lifetimes mirror the token lifetimes the backend reported, so the
  * access cookie simply disappears when the token expires. The proxy treats
  * "access cookie absent, refresh cookie present" as "refresh before calling",
- * which is how a 15-minute token stays invisible to the user.
+ * which is how an expiring access token stays invisible to the user.
  */
 export function writeSession(jar: CookieWriter, tokens: AuthTokens): void {
   jar.set(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
