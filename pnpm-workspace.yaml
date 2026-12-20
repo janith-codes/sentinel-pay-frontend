@@ -1,3 +1,5 @@
 allowBuilds:
+  # esbuild is vitest's bundler; it needs its postinstall to produce a binary.
+  esbuild: true
   sharp: false
   unrs-resolver: false
