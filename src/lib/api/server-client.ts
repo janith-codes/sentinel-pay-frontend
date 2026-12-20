@@ -23,7 +23,7 @@
  * ---------------------------------------------------------------------------
  *  - Refuses a mutating request whose `Origin` is not this site (CSRF).
  *  - Refreshes first when the access cookie has expired but the refresh cookie
- *    has not, so a 15-minute token is invisible to the user.
+ *    has not, so an expiring access token is invisible to the user.
  *  - Retries once on a 401 from upstream, then gives up and clears the session.
  *  - Never forwards our own cookies upstream: the backend is stateless and
  *    authenticates from the `Authorization` header alone.
@@ -35,6 +35,7 @@ import type { NextRequest } from "next/server";
 
 import { API_BASE_URL, API_PREFIX } from "@/lib/env";
 import { ApiError } from "@/lib/api/problem";
+import { isCrossSiteRequest } from "@/lib/api/origin";
 import { refreshTokens } from "@/lib/auth/token-exchange";
 import {
   ACCESS_TOKEN_COOKIE,
@@ -119,28 +120,6 @@ function upstreamPath(segments: string[]): string | null {
   return `${API_PREFIX}/${segments.map(encodeURIComponent).join("/")}`;
 }
 
-/**
- * Rejects a cross-site mutating request.
- *
- * `SameSite=Lax` already stops the session cookie riding along on a cross-site
- * POST, so this is the second of two independent defences rather than the only
- * one. Requests with no `Origin` header at all are allowed through: that is
- * what a same-origin GET looks like, and the method check has already limited
- * this to mutations, which browsers do send an `Origin` for.
- */
-function isCrossSite(request: NextRequest): boolean {
-  if (!MUTATING_METHODS.has(request.method)) return false;
-
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-
-  try {
-    return new URL(origin).origin !== new URL(request.url).origin;
-  } catch {
-    return true;
-  }
-}
-
 function buildUpstreamHeaders(
   request: NextRequest,
   accessToken: string,
@@ -194,7 +173,7 @@ export async function proxyToBackend(
   request: NextRequest,
   segments: string[],
 ): Promise<NextResponse> {
-  if (isCrossSite(request)) {
+  if (isCrossSiteRequest(request)) {
     return problemResponse(
       403,
       "/errors/cross-site-request",

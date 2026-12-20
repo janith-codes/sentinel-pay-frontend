@@ -9,6 +9,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { ApiError, fallbackMessageFor } from "@/lib/api/problem";
+import { isCrossSiteRequest } from "@/lib/api/origin";
 import { login } from "@/lib/auth/token-exchange";
 import { writeSession } from "@/lib/auth/session";
 import type { ProblemDetail, SessionUser } from "@/types/api";
@@ -44,8 +45,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // Same-origin only. The session cookie is `SameSite=Lax` so a cross-site
   // POST would not carry one anyway, but there is no reason to let a third
   // party drive logins through this endpoint and watch the rate limiter.
-  const origin = request.headers.get("origin");
-  if (origin && new URL(origin).origin !== new URL(request.url).origin) {
+  if (isCrossSiteRequest(request)) {
     return problem(
       403,
       "/errors/cross-site-request",
