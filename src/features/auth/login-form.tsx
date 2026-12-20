@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/problem";
 import { loginRequest } from "@/lib/api/client";
+import { markSignedIn } from "@/lib/api/session-loss";
 import { cn } from "@/lib/utils";
 import { loginSchema, type LoginValues } from "@/features/auth/login-schema";
 
@@ -63,6 +64,9 @@ export function LoginForm() {
 
     try {
       await loginRequest(values.username, values.password);
+      // A 401 means a lost session again from here on; it was muted for the
+      // sign-out that brought the user to this page.
+      markSignedIn();
 
       // A full navigation rather than `router.push`: the dashboard layout is a
       // server component that reads the new session cookie, and it has to be

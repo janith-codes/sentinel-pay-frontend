@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { logoutRequest } from "@/lib/api/client";
+import { markSignedOut } from "@/lib/api/session-loss";
 import type { Role, SessionUser } from "@/types/api";
 
 interface AuthContextValue {
@@ -42,6 +43,10 @@ export function AuthProvider({
 
   const signOut = useCallback(async () => {
     setIsSigningOut(true);
+    // Before the request, not after: the session is revoked the moment it
+    // lands, and any query still on the page that fails 401 from then on is
+    // part of this sign-out, not a session that expired.
+    markSignedOut();
     try {
       await logoutRequest();
     } catch {

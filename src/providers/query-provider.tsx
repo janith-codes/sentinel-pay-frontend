@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api/problem";
+import { loginUrlAfterSessionLoss } from "@/lib/api/session-loss";
 
 /**
  * TanStack Query configuration.
@@ -24,16 +25,16 @@ import { ApiError } from "@/lib/api/problem";
  * A 401 anywhere means the refresh token is gone or spent, which the proxy has
  * already acted on by clearing the cookies. The handler below sends the
  * browser to the login page so the user sees a login form rather than a screen
- * of failed panels.
+ * of failed panels — except after the user's own sign-out, whose 401s are not
+ * a lost session (see `lib/api/session-loss.ts`).
  */
 function onUnauthenticated(error: unknown): void {
   if (!(error instanceof ApiError) || !error.isUnauthenticated) return;
   if (typeof window === "undefined") return;
-  if (window.location.pathname === "/login") return;
 
-  const next = `${window.location.pathname}${window.location.search}`;
+  const loginUrl = loginUrlAfterSessionLoss(window.location);
   // `replace`, so the dead page does not sit in the back history.
-  window.location.replace(`/login?next=${encodeURIComponent(next)}`);
+  if (loginUrl) window.location.replace(loginUrl);
 }
 
 function createQueryClient(): QueryClient {
